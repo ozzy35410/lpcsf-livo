@@ -1,0 +1,40 @@
+<launch>
+  <!-- LPCSF-LIVO on HILTI 2022.
+       cache:     ALIKED feature cache of the recording (scripts/make_aliked_cache.py)
+       system:    trs (final system: TRS + T2) or u6 (the earlier version, camera channel without T, R, S and T2)
+       lid_topic: set to /lidar/points_outage when scripts/lidar_outage_relay.py runs -->
+  <arg name="rviz" default="true" />
+  <arg name="cache" />
+  <arg name="system" default="trs" />
+  <arg name="lid_topic" default="/lidar/points" />
+  <!-- any other value of system stops the launch with a KeyError -->
+  <arg name="trs" value="$(eval {'trs': True, 'u6': False}[system])" />
+
+  <rosparam command="load" file="$(find fast_lio)/config/hilti2022.yaml" />
+  <param name="common/lid_topic" type="str" value="$(arg lid_topic)" />
+  <param name="visual/cache_path" type="str" value="$(arg cache)" />
+
+  <node pkg="fast_lio" type="fastlio_mapping" name="laserMapping" output="screen">
+    <!-- Both versions: landmark search with an ikd-tree, and the image is paired with the scan by time stamp -->
+    <env name="LPCSF_LM_SEARCH" value="ikdtree" />
+    <env name="LPCSF_IMG_SYNC" value="stamp" />
+    <!-- T: the camera residual is evaluated at the image time, not at the scan end -->
+    <env if="$(arg trs)" name="LPCSF_S1_IMGTIME" value="1" />
+    <!-- R: reprojection residual in the image (pixels) instead of a 3D point residual -->
+    <env if="$(arg trs)" name="LPCSF_S1_RESID" value="reproj" />
+    <!-- S: landmarks made while the LiDAR is weak get a larger position uncertainty -->
+    <env if="$(arg trs)" name="LPCSF_S5_GUARD" value="sigx" />
+    <!-- T2: only active when a LiDAR scan is missing or nearly empty: camera-only updates,
+             descriptor refresh, and new landmarks anchored on planes of the LiDAR map -->
+    <env if="$(arg trs)" name="LPCSF_S3_VISONLY" value="1" />
+    <env if="$(arg trs)" name="LPCSF_S29_REFRESH" value="1" />
+    <env if="$(arg trs)" name="LPCSF_S10_MAPLM" value="1" />
+    <env if="$(arg trs)" name="LPCSF_S10_SIGX" value="0.10" />
+    <env if="$(arg trs)" name="LPCSF_S29_ANCHOR" value="plane" />
+  </node>
+
+  <group if="$(arg rviz)">
+    <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz"
+          args="-d $(find fast_lio)/rviz_cfg/loam_livox.rviz" />
+  </group>
+</launch>

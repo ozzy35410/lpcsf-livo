@@ -1,0 +1,10 @@
+build/
+devel/
+__pycache__/
+*.pyc
+Log/*
+!Log/.gitkeep
+PCD/*.pcd
+*.bag
+*.bin
+.vscode/

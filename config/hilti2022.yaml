@@ -1,0 +1,96 @@
+# LPCSF-LIVO on HILTI SLAM Challenge 2022 (Hesai PandarXT-32, Alphasense cam0 and IMU).
+# Topic names are those of the converted bags (scripts/hilti_canonical_bag.py).
+# The switches of the final system are set in launch/mapping_hilti2022.launch.
+
+common:
+    lid_topic: "/lidar/points"
+    imu_topic: "/imu/data"
+    time_sync_en: false
+    time_offset_lidar_to_imu: 0.0
+
+preprocess:
+    lidar_type: 5                # 5 = Hesai PandarXT-32 (absolute float64 "timestamp" field per point)
+    scan_line: 32
+    scan_rate: 10
+    timestamp_unit: 0            # unused by the Hesai handler
+    blind: 0.6                   # [m] points closer to the LiDAR are dropped
+
+mapping:
+    acc_cov: 0.5
+    gyr_cov: 0.01
+    b_acc_cov: 0.0001
+    b_gyr_cov: 0.0001
+    fov_degree: 180
+    det_range: 100.0
+    extrinsic_est_en: false
+    # T_imu_lidar from the official HILTI 2022 lidar_calibration.yaml
+    extrinsic_T: [ -0.001, -0.00855, 0.055]
+    extrinsic_R: [ 0, -1,  0,
+                  -1,  0,  0,
+                   0,  0, -1]
+
+point_filter_num: 1              # keep every point
+filter_size_surf: 0.5            # [m] scan voxel
+filter_size_map: 0.2             # [m] map voxel
+max_iteration: 5                 # IESKF iterations
+feature_extract_enable: false
+cube_side_length: 1000
+runtime_pos_log_enable: false
+
+# Camera channel
+visual:
+    enable: true
+    deterministic_en: true
+
+    # "cached": keypoints and descriptors are read from a cache file made by
+    # scripts/make_aliked_cache.py (path set by the launch file).
+    extractor: "cached"
+    cache_path: ""
+    cache_min_score: 0.2         # ALIKED score threshold
+    cache_normalize_scores: false
+    fallback_to_orb: false
+
+    image_topic: "/camera/image_raw"
+    image_width: 720
+    image_height: 540
+    # cam0 from the official HILTI 2022 Kalibr calibration (calib_3_cam0-1-camchain-imucam.yaml)
+    intrinsics: [351.31400364193297, 351.4911744656785, 367.8522793375995, 253.8402144980996]  # fx fy cx cy
+    distortion_model: "equidistant"
+    distortion: [-0.03696737352869157, -0.008917880497032812, 0.008912969593422046, -0.0037685977496087313]
+    T_cam_imu: [ 0.006708021451800439,  0.9999264200621176,  -0.01010727015365992,  -0.04586422589354697,
+                 0.002425643641803532,  0.010091197021688258,  0.9999461405473755,   0.012631813183337478,
+                 0.9999745590269407,   -0.00673217679702115,  -0.0023577731969991467, -0.05098782892861867,
+                 0.0, 0.0, 0.0, 1.0]
+    cam_time_offset: 0.0019071204237431304   # Kalibr time shift: t_imu = t_cam + offset [s]
+    max_img_dt: 0.06             # [s] largest gap between the image and the scan end
+
+    max_features: 600            # keypoints per image
+    depth_assoc_radius_px: 3.0   # a keypoint takes the depth of a LiDAR point at most this far away in the image
+    depth_min: 0.5               # [m]
+    depth_max: 60.0              # [m]
+
+    voxel_size: 0.2              # [m] one landmark per voxel
+    match_search_radius: 1.0     # [m] landmarks searched around the predicted position
+    max_hamming: 64.0            # ORB descriptor gate
+    max_desc_dist: -1.0          # -1 = default gate of the extractor
+    ratio_thresh: 0.8            # ratio test
+    max_residual: 0.5
+    min_matches: 5               # no camera update below this many matches
+    visual_weight: 1.0
+
+    sigma_base: 0.05
+    lambda_planarity: 1.0
+    lambda_confidence: 1.0
+
+    debug_pub: true              # /fast_lio_vf/match_image and /fast_lio_vf/visual_map
+    verbose: false
+
+publish:
+    path_en: false
+    scan_publish_en: true
+    dense_publish_en: true
+    scan_bodyframe_pub_en: true
+
+pcd_save:
+    pcd_save_en: false
+    interval: -1
