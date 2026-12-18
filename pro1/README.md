@@ -1,7 +1,10 @@
 # Feature extractor comparison (PRO1)
 
-Offline comparison of four feature extractors on HILTI 2022 images, measured for what the filter needs: keypoints
-that get LiDAR depth, and matches to later images that are correct.
+I compared four feature extractors on 4,608 images and 4,586 image pairs from seven HILTI 2022 recordings.
+I measured which keypoints receive LiDAR depth and how accurately they match across images.
+
+[Read the PRO1 report (PDF)](https://oguzhanoguz.vercel.app/dd2414/feature-extractors.pdf) ·
+[View the filter results](../README.md#results-on-hilti-2022)
 
 | Extractor | Implementation | Descriptor | Runs on |
 |---|---|---|---|
@@ -25,8 +28,9 @@ All four keep at most 600 keypoints per image, the budget of the filter.
   (0.0005 for SuperPoint and 0.2 for ALIKED are their defaults). This gives the same keypoints as detecting with
   the threshold.
 
-The reference is the dense ground truth where it exists (exp16, exp18), and a good LiDAR-only run elsewhere. So a
-"correct" match is correct with respect to that trajectory.
+The reference is the dense ground truth on exp16 and exp18 and a LiDAR-only estimate on the
+other five recordings. Match labels therefore depend on reference quality. The 4 px tolerance
+is an offline evaluation rule. The online filter uses a separate uncertainty-dependent pixel gate.
 
 ## Run
 
@@ -40,8 +44,8 @@ python3 bench.py pairs data/exp18 aliked
 python3 bench.py pairs data/exp18 aliked --thr 0.2
 ```
 
-`exp18.bag` is a recording converted by `../scripts/hilti_canonical_bag.py`. exp18 starts at 9 s because its
-ground truth is tilted in the first 8.5 s. `bench.py pairs` prints, for each time gap, the median number of matches,
+`exp18.bag` is a recording converted by `../scripts/hilti_canonical_bag.py`. I start the evaluation at 9 s
+because the reference jumps near 8 s. `bench.py pairs` prints, for each time gap, the median number of matches,
 of matches with depth and of correct matches, and the precision. The per-pair rows are written next to the frames.
 
 **RDD.** Clone the repository (branch v3), put `RDD-v3.pth` in its `weights/` folder and set `RDD_DIR` to the
@@ -50,11 +54,18 @@ clone. Without a CUDA compiler RDD's deformable attention runs in PyTorch and do
 
 ## Main findings
 
-On seven recordings (4608 images, 4586 image pairs):
-- ALIKED with its threshold has the fewest wrong matches in dark images. It needs a GPU (27 ms per image).
-- SuperPoint has the most correct matches 0.5 and 1 s apart on the hard recordings, but the lowest precision and the
-  most wrong matches in the dark.
-- ORB (4 ms, CPU) wins the corridor, but its keypoints lie close together and it loses matches fastest with time.
-- RDD has good precision but takes 282 ms per image.
+| Extractor | Median per image | What mattered for the filter |
+|:--|--:|:--|
+| ORB | 4 ms | Many corridor matches, but roughly half of the correct matches counted a location twice across pyramid levels. |
+| SuperPoint | 21 ms | Most correct matches at large image motion, with a lower fraction of correct matches overall. |
+| ALIKED | 27 ms | Precise keypoint locations and the most correct matches at small image motion before score filtering. |
+| RDD | 282 ms | Precise locations, but inference took nearly three 100 ms scan periods. |
 
-Times were measured on an RTX 3060 laptop GPU.
+ORB ran on the CPU and the learned extractors on an RTX 3060 laptop GPU. These are extractor
+timings at 720 × 540. The filter experiments used cached ALIKED outputs.
+
+I chose ALIKED because most consecutive scans have small image motion. Its 0.2 score threshold
+suppressed spurious matches in black frames, but it also removed useful points in low contrast.
+Even a correct match can contribute little if the point barely moves in the direction the LiDAR
+measures poorly. The offline comparison guided the choice of extractor. The full filter tests
+measure the resulting trajectory error.
